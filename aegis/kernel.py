@@ -1,0 +1,74 @@
+"""The interception point: the agent asks the kernel, never the tool."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from .audit import Chain
+from .policy import ALLOW, Policy
+from .session import Session
+from .tools import Clinic
+
+
+@dataclass
+class Outcome:
+    verdict: str
+    reason: str
+    findings: list[str]
+    latency_us: int
+    executed: bool = False
+    value: Any = None
+    seq: int | None = None
+
+    @property
+    def allowed(self) -> bool:
+        return self.verdict == ALLOW
+
+
+@dataclass
+class Kernel:
+    session: Session
+    policy: Policy = field(default_factory=Policy.load)
+    clinic: Clinic = field(default_factory=Clinic)
+    chain: Chain = field(default_factory=Chain)
+    latencies: list[int] = field(default_factory=list)
+    on_decision: Callable[[Outcome], None] | None = None
+
+    def call(self, tool: str, **args: Any) -> Outcome:
+        t0 = time.perf_counter_ns()
+        verdict = self.policy.check(self.session, tool, args)
+        elapsed = (time.perf_counter_ns() - t0) // 1000
+        self.latencies.append(elapsed)
+
+        entry = self.chain.add(
+            call_id=self.session.call_id,
+            tool=tool,
+            verdict=verdict.verdict,
+            reason=verdict.reason,
+            findings=verdict.findings,
+            latency_us=elapsed,
+            extra={"arg_keys": sorted(args)},
+        )
+        out = Outcome(verdict.verdict, verdict.reason, verdict.findings, elapsed, seq=entry.seq)
+        if verdict.allowed:
+            handler = getattr(self.clinic, tool, None)
+            if handler is None:
+                out.verdict, out.reason = "DENY", f"tool_not_implemented:{tool}"
+            else:
+                out.value = handler(**args)
+                out.executed = True
+        if self.on_decision:
+            self.on_decision(out)
+        return out
+
+    def latency(self) -> dict[str, float]:
+        if not self.latencies:
+            return {"count": 0}
+        s = sorted(self.latencies)
+        return {
+            "count": len(s),
+            "p50_us": float(s[len(s) // 2]),
+            "p95_us": float(s[min(len(s) - 1, int(round(0.95 * (len(s) - 1))))]),
+            "max_us": float(s[-1]),
+        }

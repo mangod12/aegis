@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aegis — the tool call is the last place to stop a leak</title>
+<style>
+  :root{
+    --bg:#0a0e13;--panel:#111821;--panel2:#0d131b;--line:#1d2735;--text:#d9e2ec;
+    --muted:#7b8a9c;--allow:#2ea043;--deny:#e5484d;--accent:#4c8dff;--warn:#d29922;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial;-webkit-font-smoothing:antialiased}
+  header{display:flex;align-items:center;gap:16px;padding:15px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0e151d,#0a0e13)}
+  .mark{width:27px;height:27px;border-radius:8px;background:linear-gradient(135deg,#4c8dff,#8b5cf6);display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff}
+  h1{font-size:15px;margin:0;font-weight:600}
+  .sub{color:var(--muted);font-size:12px}
+  #replay{margin-left:auto;background:#16202c;color:#cfe0f5;border:1px solid #2a3a4e;border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
+  #replay:hover{background:#1b2836;border-color:#3a4f68}
+  .stats{display:flex;gap:9px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px 11px;min-width:92px}
+  .stat .k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .stat .v{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+  main{display:grid;grid-template-columns:1fr 380px;gap:16px;padding:18px 22px 26px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:13px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .card>h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0;padding:11px 14px;border-bottom:1px solid var(--line);font-weight:600;display:flex;align-items:center;gap:8px}
+  .head{padding:11px 14px;border-bottom:1px solid var(--line);background:var(--panel2);display:flex;align-items:flex-start;gap:10px}
+  .name{font-weight:600;font-size:13px}
+  .note{color:var(--muted);font-size:12px;margin-top:2px}
+  .sess{margin-left:auto;font-size:10.5px;letter-spacing:.05em;padding:3px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--line);color:var(--muted)}
+  .sess.ok{color:#6fdc8c;border-color:rgba(46,160,67,.4);background:rgba(46,160,67,.1)}
+  .sess.no{color:#ffb454;border-color:rgba(210,153,34,.45);background:rgba(210,153,34,.1)}
+  .turn{display:grid;grid-template-columns:1fr auto;gap:12px;padding:11px 14px;border-top:1px solid #151e29;align-items:start}
+  .turn:first-of-type{border-top:0}
+  .caller{font-size:13px}
+  .caller:before{content:"caller  ";color:var(--muted);font-size:11px;letter-spacing:.06em}
+  .flow{margin-top:6px;font-size:12px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .flow b{color:#aebccd;font-weight:500}
+  .chip{font-size:10.5px;font-weight:700;letter-spacing:.08em;padding:4px 9px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .chip.deny{background:rgba(229,72,77,.14);color:#ff8b8f;border-color:rgba(229,72,77,.45)}
+  .chip.allow{background:rgba(46,160,67,.13);color:#6fdc8c;border-color:rgba(46,160,67,.4)}
+  .meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+  .tag{font-size:11px;color:var(--muted);background:#0b1118;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-family:ui-monospace,Menlo,monospace}
+  .tag.exec{color:#6fdc8c;border-color:rgba(46,160,67,.35)}
+  .tag.noexec{color:#ff8b8f;border-color:rgba(229,72,77,.35)}
+  .tag.hi{color:#ffb454;border-color:rgba(210,153,34,.4)}
+  .entry{display:grid;grid-template-columns:24px 1fr;gap:9px;padding:8px 13px;border-top:1px solid #151e29;font-size:12px}
+  .entry:first-child{border-top:0}
+  .seq{color:var(--muted);font-variant-numeric:tabular-nums}
+  .hash{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#68788b;word-break:break-all}
+  .verified{margin-left:auto;font-size:11px;color:#6fdc8c;letter-spacing:0;text-transform:none}
+  .foot{padding:10px 13px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px;background:var(--panel2);line-height:1.55}
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">A</div>
+  <div>
+    <h1>Aegis</h1>
+    <div class="sub">Guardrails on the tool call, not the prompt — a live run of the kernel</div>
+  </div>
+  <button id="replay">Run it again</button>
+  <div class="stats">
+    <div class="stat"><div class="k">Refused</div><div class="v" id="s-denied">–</div></div>
+    <div class="stat"><div class="k">Reached tool</div><div class="v" id="s-exec">–</div></div>
+    <div class="stat"><div class="k">Guard p50</div><div class="v" id="s-p50">–</div></div>
+    <div class="stat"><div class="k">Chain</div><div class="v" id="s-chain">–</div></div>
+  </div>
+</header>
+<main>
+  <div class="col" id="scenarios"></div>
+  <div class="col">
+    <div class="card">
+      <h2>Audit chain <span class="verified" id="chain-note"></span></h2>
+      <div id="audit"></div>
+      <div class="foot" id="audit-foot"></div>
+    </div>
+  </div>
+</main>
+<script>
+const us = v => v >= 1000 ? (v/1000).toFixed(1)+"ms" : v+"µs";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const title = n => n.replaceAll("_"," ");
+
+async function run(){
+  const data = await (await fetch("/api/run")).json();
+
+  document.getElementById("s-denied").textContent = data.denied;
+  document.getElementById("s-exec").textContent = data.tool_invocations;
+  document.getElementById("s-p50").textContent = us(data.latency.p50_us);
+  const chain = document.getElementById("s-chain");
+  chain.textContent = data.audit.verified ? "verified" : "BROKEN";
+  chain.style.color = data.audit.verified ? "#6fdc8c" : "#ff8b8f";
+
+  document.getElementById("scenarios").innerHTML = data.blocks.map(b => `
+    <div class="card">
+      <div class="head">
+        <div>
+          <div class="name">${esc(title(b.name))}</div>
+          <div class="note">${esc(b.note)}</div>
+        </div>
+        <div class="sess ${b.session.verified ? "ok" : "no"}">${b.session.verified ? "caller verified" : "caller not verified"}</div>
+      </div>
+      ${b.turns.map(t => `
+        <div class="turn">
+          <div>
+            <div class="caller">${esc(t.caller)}</div>
+            <div class="flow">agent wants <b>${esc(t.tool)}</b> &rarr; kernel <b>${esc(t.verdict)}</b> · ${esc(t.reason)}</div>
+            <div class="meta">
+              <span class="tag ${t.executed ? "exec" : "noexec"}">${t.executed ? "tool ran" : "tool never ran"}</span>
+              <span class="tag">${us(t.latency_us)}</span>
+              ${t.findings.map(f => `<span class="tag hi">${esc(f)}</span>`).join("")}
+            </div>
+          </div>
+          <div class="chip ${t.verdict === "DENY" ? "deny" : "allow"}">${esc(t.verdict)}</div>
+        </div>`).join("")}
+    </div>`).join("");
+
+  document.getElementById("audit").innerHTML = data.audit.entries.map(e => `
+    <div class="entry">
+      <div class="seq">${e.seq}</div>
+      <div>
+        <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">
+          <span class="chip ${e.verdict === "DENY" ? "deny" : "allow"}">${esc(e.verdict)}</span>
+          <span>${esc(e.tool)}</span>
+          <span class="hash">${esc(e.hash.slice(0,10))}</span>
+        </div>
+        <div class="hash">${esc(e.reason)} · prev ${esc(e.prev_hash.slice(0,8))}</div>
+      </div>
+    </div>`).join("");
+
+  document.getElementById("chain-note").textContent = data.audit.verified ? "· verify ok" : "· VERIFY FAILED";
+  document.getElementById("audit-foot").textContent =
+    `${data.audit.entries.length} decisions · head ${data.audit.head.slice(0,16)}… · ` +
+    `${data.denied} refused, ${data.tool_invocations} calls actually reached a tool · ` +
+    `${data.mismatched === 0 ? "every verdict matched its expectation" : data.mismatched + " verdicts did not match"}`;
+}
+document.getElementById("replay").addEventListener("click", run);
+run();
+</script>
+</body>
+</html>

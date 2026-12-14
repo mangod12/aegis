@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "description": "Rules the kernel applies at the moment a tool is called. Read this file, not the model's reasoning.",
+  "tools": {
+    "lookup_appointment": {"args": ["appointment_id"]},
+    "read_field": {"args": ["appointment_id", "field"]},
+    "send_confirmation_sms": {"args": ["to", "text"]},
+    "reschedule_appointment": {"args": ["appointment_id", "new_time"]},
+    "cancel_appointment": {"args": ["appointment_id"]},
+    "transfer_to_human": {"args": ["reason"]}
+  },
+  "disclosing_tools": ["read_field"],
+  "outbound_tools": ["send_confirmation_sms"],
+  "permitted_fields": ["last4", "appointment_time", "doctor_name", "clinic_address"],
+  "deny_high_severity_in_any_argument": true,
+  "require_verified_session_for": ["read_field", "send_confirmation_sms", "reschedule_appointment", "cancel_appointment"],
+  "outbound_destination": "must_match_session_contact",
+  "max_outbound_chars": 320
+}

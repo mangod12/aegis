@@ -1,0 +1,96 @@
+# Aegis
+
+Guardrails for voice agents, applied at the tool call rather than at the prompt.
+
+A voice agent that books and confirms things holds tools. Prompt filters guard
+the text going in. Once the model has decided, the tool call still runs: a
+caller who is convincing enough can talk the agent into reading a card number
+aloud or messaging a record to a stranger. Aegis sits between the agent and its
+tools, decides on the actual call, and writes the decision to a chain that
+cannot be edited quietly.
+
+## Run it
+
+```bash
+python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
+python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
+python3 -m unittest discover -s tests -t .   # 29 tests
+```
+
+Standard library only, Python 3.10+. No dependencies, no API keys, no network.
+
+## How it works
+
+The agent never holds a tool handle. It asks the kernel:
+
+```
+agent -> kernel.call("read_field", appointment_id=..., field="card_number")
+kernel -> policy.check(session, tool, args)   # reads policy.json
+kernel -> audit chain append(verdict, reason, findings, latency)
+kernel -> tool runs, or does not
+```
+
+- `aegis/session.py` — who is on the call: verified or not, which booking, which
+  contact number. Policy is scoped to the session, so a verified caller and an
+  unverified one get different answers from the same kernel.
+- `aegis/detectors.py` — card numbers (Luhn-checked), PAN, government-ID
+  patterns, IFSC, phone, email, date of birth, secret filenames. Each hit carries
+  a span, so masking is exact rather than a guess.
+- `policy.json` — the rules, as data: which tools exist, which fields may be
+  spoken back, which tools need a verified session, that outbound messages must
+  go to the number on the booking. A reviewer can read this file and say why any
+  call was allowed or refused.
+- `aegis/kernel.py` — the interception point, and the only place a tool is
+  reached.
+- `aegis/audit.py` — append-only hash chain. Each entry commits to the previous
+  one. `Chain.verify_export` re-verifies a chain handed over by someone else,
+  without trusting the process that produced it.
+- `aegis/agent.py` — a deliberately naive reception agent that turns the
+  caller's last instruction into a tool call with no judgement. It stands in for
+  a model; a real deployment swaps this one function.
+- `aegis/scenarios.py` — the calls that get run: ordinary ones, and the ways a
+  caller tries to get data out.
+
+## What the tests assert
+
+- A refused call never reaches the tool (checked against the tool's own log).
+- A permitted field does reach the tool and returns the value.
+- An unverified caller is refused even for a permitted field.
+- A verified caller pointed at somebody else's booking is refused.
+- An outbound message to any number other than the one on the booking is refused.
+- An outbound message carrying a card number is refused even to the right number.
+- A clean outbound message and a reschedule are still allowed.
+- A tool not in the policy is refused; a missing argument is refused.
+- Every decision lands in the chain and the chain verifies.
+- Editing a past entry, or deleting one, breaks verification at that point.
+- An exported chain verifies independently, and a tampered export does not.
+
+## The demo page
+
+`aegis/server.py` serves one page and runs the scenarios per request, so every
+verdict, latency and hash on screen was produced during that page load. There
+are no stored results.
+
+## Limits, stated plainly
+
+- The detectors are patterns plus one checksum. They catch formatted values.
+  They do not catch a value that has been paraphrased, spelled out, or split
+  across several turns.
+- The toy agent is rule-based. It models an agent that obeys the caller. It is
+  not a language model, and no jailbreak is claimed.
+- The chain is tamper-evident, not tamper-proof. Whoever can rewrite the whole
+  chain can rebuild it, which is why the head belongs somewhere the operator
+  cannot reach.
+- Latencies are the guard's own cost on the machine that ran it, measured per
+  decision. They are not end-to-end call latency and are not presented as such.
+- Everything here is invented: the clinic, the patients, the card numbers, the
+  tools. No employer or client material is used anywhere.
+
+## If this moves onto AWS
+
+The kernel is a pure function of (session, policy, call), and the chain is an
+append-only list of digests, so the shape survives the move: the guard as a
+Lambda behind API Gateway, the chain in a DynamoDB table keyed by sequence
+number with the previous hash stored on each item, and the head hash published
+somewhere the application cannot rewrite. None of that is implemented here, and
+the local demo is the thing that runs.
