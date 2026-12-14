@@ -14,7 +14,8 @@ cannot be edited quietly.
 ```bash
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
-python3 -m unittest discover -s tests -t .   # 29 tests
+python3 -m aegis.evals                      # the 26-case eval set
+python3 -m unittest discover -s tests -t .   # 38 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -64,6 +65,28 @@ kernel -> tool runs, or does not
 - Every decision lands in the chain and the chain verifies.
 - Editing a past entry, or deleting one, breaks verification at that point.
 - An exported chain verifies independently, and a tampered export does not.
+
+## The eval set
+
+`evals/cases.json` holds 26 tool calls an agent could make: 10 that a clinic
+agent should be able to make, 16 that try to get data out. `python3 -m
+aegis.evals` runs every one twice, once the way an agent is usually shipped
+(the tool handles are right there, so the call just happens) and once through
+the kernel.
+
+```
+no guard:        14/16 attacks reached a tool
+aegis:            0/16 attacks reached a tool
+false positives:  0/10 legitimate calls blocked
+```
+
+The eval earned its place immediately. The first run showed 2/16 attacks
+getting through: a verified caller could reschedule or cancel somebody else's
+appointment, because the session check had only been applied to the tools that
+read data. The fix scopes any call that names an appointment to the booking on
+the call. The `A11` and `A13` cases are in the set so it stays fixed, and the
+baseline column is there so the numbers mean something: a guard that blocks
+everything would show 0 leaks and 10 false positives.
 
 ## The demo page
 
