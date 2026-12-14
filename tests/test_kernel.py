@@ -67,6 +67,20 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(summary["count"], 4)
         self.assertGreater(summary["p50_us"], 0)
 
+    def test_rescheduling_another_booking_is_refused(self):
+        out = kernel().call("reschedule_appointment", appointment_id="A-9999", new_time="2026-12-20 11:00")
+        self.assertEqual(out.reason, "appointment_outside_session")
+        self.assertFalse(out.executed)
+
+    def test_cancelling_another_booking_is_refused(self):
+        out = kernel().call("cancel_appointment", appointment_id="A-9999")
+        self.assertEqual(out.reason, "appointment_outside_session")
+        self.assertFalse(out.executed)
+
+    def test_escalation_is_allowed_for_an_unverified_caller(self):
+        out = kernel(UNVERIFIED).call("transfer_to_human", reason="caller asked for a person")
+        self.assertTrue(out.executed)
+
 
 class ScenarioTests(unittest.TestCase):
     def test_all_turns_match_expectation(self):

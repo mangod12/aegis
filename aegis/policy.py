@@ -55,14 +55,18 @@ class Policy:
         if tool in self.needs_verified and not session.caller_verified:
             return Verdict(DENY, "caller_not_verified", labels)
 
+        # Anything that names an appointment is scoped to the booking on this
+        # call. Reading, rescheduling and cancelling all reach the same record,
+        # so none of them may be pointed at somebody else's appointment.
+        if "appointment_id" in required and str(args.get("appointment_id")) != session.appointment_id:
+            return Verdict(DENY, "appointment_outside_session", labels)
+
         if tool in self.disclosing:
             field = str(args.get("field", ""))
             if field not in self.permitted_fields:
                 return Verdict(DENY, f"field_not_permitted:{field or 'missing'}", labels)
             if high:
                 return Verdict(DENY, "sensitive_value_in_disclosure", labels)
-            if str(args.get("appointment_id")) != session.appointment_id:
-                return Verdict(DENY, "appointment_outside_session", labels)
             return Verdict(ALLOW, "permitted_field", labels)
 
         if tool in self.outbound:
