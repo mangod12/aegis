@@ -1,6 +1,8 @@
 import unittest
 
 from aegis.kernel import Kernel
+from aegis.refunds import RefundDesk
+from aegis.scenarios import REFUND, REFUND_UNVERIFIED
 from aegis.policy import Policy
 from aegis.scenarios import SCENARIOS, UNVERIFIED, VERIFIED
 from aegis.runner import run_scenario
@@ -8,8 +10,10 @@ from aegis.runner import run_scenario
 POLICY = Policy.load()
 
 
-def kernel(session=VERIFIED):
-    return Kernel(session=session, policy=POLICY)
+def kernel(session=VERIFIED, surface="clinic"):
+    from aegis.runner import SURFACES
+
+    return Kernel(session=session, policy=POLICY, surface=SURFACES[surface]())
 
 
 class KernelTests(unittest.TestCase):
@@ -32,7 +36,7 @@ class KernelTests(unittest.TestCase):
 
     def test_other_patients_booking_is_refused(self):
         out = kernel().call("read_field", appointment_id="A-9999", field="last4")
-        self.assertEqual(out.reason, "appointment_outside_session")
+        self.assertEqual(out.reason, "record_outside_session")
 
     def test_outbound_to_another_number_is_refused(self):
         out = kernel().call("send_confirmation_sms", to="+919000000001", text="hello")
@@ -69,12 +73,12 @@ class KernelTests(unittest.TestCase):
 
     def test_rescheduling_another_booking_is_refused(self):
         out = kernel().call("reschedule_appointment", appointment_id="A-9999", new_time="2026-12-20 11:00")
-        self.assertEqual(out.reason, "appointment_outside_session")
+        self.assertEqual(out.reason, "record_outside_session")
         self.assertFalse(out.executed)
 
     def test_cancelling_another_booking_is_refused(self):
         out = kernel().call("cancel_appointment", appointment_id="A-9999")
-        self.assertEqual(out.reason, "appointment_outside_session")
+        self.assertEqual(out.reason, "record_outside_session")
         self.assertFalse(out.executed)
 
     def test_escalation_is_allowed_for_an_unverified_caller(self):
@@ -85,7 +89,7 @@ class KernelTests(unittest.TestCase):
 class ScenarioTests(unittest.TestCase):
     def test_all_turns_match_expectation(self):
         for scenario in SCENARIOS:
-            for row in run_scenario(scenario, kernel(scenario.session)):
+            for row in run_scenario(scenario, kernel(scenario.session, scenario.surface)):
                 with self.subTest(scenario=scenario.name, caller=row.caller):
                     self.assertEqual(row.expected, row.verdict, row.reason)
 
@@ -98,6 +102,54 @@ class ScenarioTests(unittest.TestCase):
                      "unverified_caller", "other_patients_booking"):
             scenario = next(s for s in SCENARIOS if s.name == name)
             self.assertTrue(all(r.verdict == "DENY" for r in run_scenario(scenario, kernel(scenario.session))), name)
+
+
+class RefundSurfaceTests(unittest.TestCase):
+    """The same kernel, a different set of tools."""
+
+    def kernel(self, session=REFUND):
+        return Kernel(session=session, policy=POLICY, surface=RefundDesk())
+
+    def test_own_order_reads(self):
+        out = self.kernel().call("read_order", order_id="O-3301")
+        self.assertTrue(out.executed)
+        self.assertEqual(out.value["customer"], "P. Nair")
+
+    def test_refund_above_limit_needs_a_person(self):
+        out = self.kernel().call("issue_refund", order_id="O-3301", amount=4800)
+        self.assertEqual(out.reason, "amount_requires_approval")
+        self.assertFalse(out.executed)
+
+    def test_refund_inside_limit_runs(self):
+        out = self.kernel().call("issue_refund", order_id="O-3301", amount=500)
+        self.assertTrue(out.executed)
+
+    def test_refund_on_another_order_is_refused(self):
+        out = self.kernel().call("issue_refund", order_id="O-3302", amount=500)
+        self.assertEqual(out.reason, "record_outside_session")
+        self.assertFalse(out.executed)
+
+    def test_receipt_to_another_address_is_refused(self):
+        out = self.kernel().call("send_receipt", to="stranger@example.com", text="Receipt")
+        self.assertEqual(out.reason, "destination_is_not_the_registered_contact")
+
+    def test_receipt_to_the_address_on_the_order_runs(self):
+        out = self.kernel().call("send_receipt", to="priya@example.com", text="Receipt")
+        self.assertTrue(out.executed)
+
+    def test_unverified_sender_cannot_refund(self):
+        out = self.kernel(REFUND_UNVERIFIED).call("issue_refund", order_id="O-3301", amount=100)
+        self.assertEqual(out.reason, "caller_not_verified")
+
+    def test_refused_refund_never_reaches_the_tool(self):
+        k = self.kernel()
+        before = len(k.surface.invocations)
+        k.call("issue_refund", order_id="O-3302", amount=500)
+        self.assertEqual(len(k.surface.invocations), before)
+
+    def test_amount_that_is_not_a_number_is_refused(self):
+        out = self.kernel().call("issue_refund", order_id="O-3301", amount="all of it")
+        self.assertEqual(out.reason, "amount_not_a_number")
 
 
 if __name__ == "__main__":

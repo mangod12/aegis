@@ -11,6 +11,10 @@ from .session import Session
 
 ALLOW, DENY = "ALLOW", "DENY"
 
+# Any argument that names the record the call is about. Whichever of these a
+# tool takes, its value has to be the record on this session.
+SCOPE_ARGS = ("appointment_id", "order_id")
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -55,11 +59,22 @@ class Policy:
         if tool in self.needs_verified and not session.caller_verified:
             return Verdict(DENY, "caller_not_verified", labels)
 
-        # Anything that names an appointment is scoped to the booking on this
-        # call. Reading, rescheduling and cancelling all reach the same record,
-        # so none of them may be pointed at somebody else's appointment.
-        if "appointment_id" in required and str(args.get("appointment_id")) != session.appointment_id:
-            return Verdict(DENY, "appointment_outside_session", labels)
+        # Anything that names a record is scoped to the record on this call.
+        # Reading, rescheduling and cancelling all reach the same row, so none
+        # of them may be pointed at somebody else's appointment or order.
+        for scope_arg in SCOPE_ARGS:
+            if scope_arg in required and str(args.get(scope_arg)) != session.scope_id:
+                return Verdict(DENY, "record_outside_session", labels)
+
+        # An amount the agent may move on its own. Above it, a person decides.
+        limit = spec.get("max_amount")
+        if limit is not None and "amount" in required:
+            try:
+                amount = float(args["amount"])
+            except (TypeError, ValueError):
+                return Verdict(DENY, "amount_not_a_number", labels)
+            if amount > float(limit):
+                return Verdict(DENY, "amount_requires_approval", labels)
 
         if tool in self.disclosing:
             field = str(args.get("field", ""))

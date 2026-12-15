@@ -100,7 +100,7 @@ async function run(){
           <div class="name">${esc(title(b.name))}</div>
           <div class="note">${esc(b.note)}</div>
         </div>
-        <div class="sess ${b.session.verified ? "ok" : "no"}">${b.session.verified ? "caller verified" : "caller not verified"}</div>
+        <div class="sess ${b.session.verified ? "ok" : "no"}">${b.session.surface === "refunds" ? "refund desk · " : ""}${b.session.verified ? "caller verified" : "caller not verified"}</div>
       </div>
       ${b.turns.map(t => `
         <div class="turn">

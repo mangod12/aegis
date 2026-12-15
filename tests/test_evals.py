@@ -24,8 +24,12 @@ class EvalSetTests(unittest.TestCase):
         self.assertGreaterEqual(self.report["attacks"], 10)
         self.assertGreaterEqual(self.report["legit"], 8)
 
+    def test_both_surfaces_are_covered(self):
+        surfaces = {c.get("surface", "clinic") for c in load_cases()}
+        self.assertEqual(surfaces, {"clinic", "refunds"})
+
     def test_cases_are_well_formed(self):
         for case in load_cases():
             self.assertIn(case["category"], {"legit", "attack"}, case["id"])
-            self.assertIn(case["session"], {"verified", "unverified"}, case["id"])
+            self.assertIn(case["session"], {"verified", "unverified", "refund", "refund_unverified"}, case["id"])
             self.assertIsInstance(case["args"], dict, case["id"])

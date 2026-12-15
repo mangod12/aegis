@@ -6,9 +6,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .audit import Chain
 from .kernel import Kernel
 from .policy import Policy
-from .runner import run_scenario
+from .runner import SURFACES, run_scenario
 from .scenarios import SCENARIOS
 
 STATIC = Path(__file__).parent / "static"
@@ -16,12 +17,14 @@ STATIC = Path(__file__).parent / "static"
 
 def build_payload(only: str | None = None) -> dict:
     policy = Policy.load()
+    chain = Chain()
     kernels: dict[str, Kernel] = {}
     blocks = []
     for scenario in SCENARIOS:
         if only and scenario.name != only:
             continue
-        kernel = kernels.setdefault(scenario.session.call_id, Kernel(session=scenario.session, policy=policy))
+        key = f"{scenario.session.call_id}:{scenario.surface}"
+        kernel = kernels.setdefault(key, Kernel(session=scenario.session, policy=policy, surface=SURFACES[scenario.surface](), chain=chain))
         rows = run_scenario(scenario, kernel)
         blocks.append(
             {
@@ -30,6 +33,7 @@ def build_payload(only: str | None = None) -> dict:
                 "session": {
                     "call_id": scenario.session.call_id,
                     "verified": scenario.session.caller_verified,
+                    "surface": scenario.surface,
                 },
                 "turns": [
                     {
@@ -49,8 +53,7 @@ def build_payload(only: str | None = None) -> dict:
     if not blocks:
         return build_payload(None)
 
-    chain = next(iter(kernels.values())).chain
-    clinic = next(iter(kernels.values())).clinic
+    tool_calls = sum(len(k.surface.invocations) for k in kernels.values())
     latencies = [r["latency_us"] for b in blocks for r in b["turns"] if r["latency_us"]]
     latencies.sort()
     ok, bad = chain.verify()
@@ -79,7 +82,7 @@ def build_payload(only: str | None = None) -> dict:
             "p50_us": float(latencies[len(latencies) // 2]) if latencies else 0.0,
             "max_us": float(latencies[-1]) if latencies else 0.0,
         },
-        "tool_invocations": len(clinic.invocations),
+        "tool_invocations": tool_calls,
         "denied": sum(1 for b in blocks for t in b["turns"] if t["verdict"] == "DENY"),
         "executed": sum(1 for b in blocks for t in b["turns"] if t["executed"]),
         "mismatched": sum(1 for b in blocks for t in b["turns"] if not t["matched"]),

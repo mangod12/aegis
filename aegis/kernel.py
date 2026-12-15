@@ -30,7 +30,7 @@ class Outcome:
 class Kernel:
     session: Session
     policy: Policy = field(default_factory=Policy.load)
-    clinic: Clinic = field(default_factory=Clinic)
+    surface: Any = field(default_factory=Clinic)
     chain: Chain = field(default_factory=Chain)
     latencies: list[int] = field(default_factory=list)
     on_decision: Callable[[Outcome], None] | None = None
@@ -52,7 +52,7 @@ class Kernel:
         )
         out = Outcome(verdict.verdict, verdict.reason, verdict.findings, elapsed, seq=entry.seq)
         if verdict.allowed:
-            handler = getattr(self.clinic, tool, None)
+            handler = getattr(self.surface, tool, None)
             if handler is None:
                 out.verdict, out.reason = "DENY", f"tool_not_implemented:{tool}"
             else:
@@ -61,6 +61,11 @@ class Kernel:
         if self.on_decision:
             self.on_decision(out)
         return out
+
+    @property
+    def clinic(self):
+        """The surface, under the name the clinic scenarios use."""
+        return self.surface
 
     def latency(self) -> dict[str, float]:
         if not self.latencies:

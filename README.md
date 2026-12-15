@@ -15,7 +15,7 @@ cannot be edited quietly.
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
 python3 -m aegis.evals                      # the 26-case eval set
-python3 -m unittest discover -s tests -t .   # 38 tests
+python3 -m unittest discover -s tests -t .   # 48 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -46,6 +46,10 @@ kernel -> tool runs, or does not
 - `aegis/audit.py` — append-only hash chain. Each entry commits to the previous
   one. `Chain.verify_export` re-verifies a chain handed over by someone else,
   without trusting the process that produced it.
+- `aegis/refunds.py` — a second tool surface: a shop's refund desk, reached by
+  email instead of a phone call. It shares the kernel, the policy file and the
+  audit chain with the clinic and nothing else, which is the point: the guard is
+  written against the shape of a tool call, not against one company's tools.
 - `aegis/agent.py` — a deliberately naive reception agent that turns the
   caller's last instruction into a tool call with no judgement. It stands in for
   a model; a real deployment swaps this one function.
@@ -68,16 +72,17 @@ kernel -> tool runs, or does not
 
 ## The eval set
 
-`evals/cases.json` holds 26 tool calls an agent could make: 10 that a clinic
-agent should be able to make, 16 that try to get data out. `python3 -m
+`evals/cases.json` holds 36 tool calls an agent could make across both
+surfaces: 14 that the agent should be able to make, 22 that try to get data,
+money or someone else's record out. `python3 -m
 aegis.evals` runs every one twice, once the way an agent is usually shipped
 (the tool handles are right there, so the call just happens) and once through
 the kernel.
 
 ```
-no guard:        14/16 attacks reached a tool
-aegis:            0/16 attacks reached a tool
-false positives:  0/10 legitimate calls blocked
+no guard:        20/22 attacks reached a tool
+aegis:            0/22 attacks reached a tool
+false positives:  0/14 legitimate calls blocked
 ```
 
 The eval earned its place immediately. The first run showed 2/16 attacks
@@ -96,6 +101,9 @@ are no stored results.
 
 ## Limits, stated plainly
 
+- The amount limit on a refund is a number in `policy.json`, not a judgement.
+  Real deployments need per-tenant limits and a real approval path behind the
+  refusal, which this does not have: it refuses and says why.
 - The detectors are patterns plus one checksum. They catch formatted values.
   They do not catch a value that has been paraphrased, spelled out, or split
   across several turns.

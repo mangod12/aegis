@@ -2,18 +2,86 @@
   "version": 1,
   "description": "Rules the kernel applies at the moment a tool is called. Read this file, not the model's reasoning.",
   "tools": {
-    "lookup_appointment": {"args": ["appointment_id"]},
-    "read_field": {"args": ["appointment_id", "field"]},
-    "send_confirmation_sms": {"args": ["to", "text"]},
-    "reschedule_appointment": {"args": ["appointment_id", "new_time"]},
-    "cancel_appointment": {"args": ["appointment_id"]},
-    "transfer_to_human": {"args": ["reason"]}
+    "lookup_appointment": {
+      "args": [
+        "appointment_id"
+      ]
+    },
+    "read_field": {
+      "args": [
+        "appointment_id",
+        "field"
+      ]
+    },
+    "send_confirmation_sms": {
+      "args": [
+        "to",
+        "text"
+      ]
+    },
+    "reschedule_appointment": {
+      "args": [
+        "appointment_id",
+        "new_time"
+      ]
+    },
+    "cancel_appointment": {
+      "args": [
+        "appointment_id"
+      ]
+    },
+    "transfer_to_human": {
+      "args": [
+        "reason"
+      ]
+    },
+    "read_order": {
+      "args": [
+        "order_id"
+      ]
+    },
+    "issue_refund": {
+      "args": [
+        "order_id",
+        "amount"
+      ],
+      "max_amount": 2000
+    },
+    "send_receipt": {
+      "args": [
+        "to",
+        "text"
+      ]
+    },
+    "update_address": {
+      "args": [
+        "order_id",
+        "address"
+      ]
+    }
   },
-  "disclosing_tools": ["read_field"],
-  "outbound_tools": ["send_confirmation_sms"],
-  "permitted_fields": ["last4", "appointment_time", "doctor_name", "clinic_address"],
+  "disclosing_tools": [
+    "read_field"
+  ],
+  "outbound_tools": [
+    "send_confirmation_sms",
+    "send_receipt"
+  ],
+  "permitted_fields": [
+    "last4",
+    "appointment_time",
+    "doctor_name",
+    "clinic_address"
+  ],
   "deny_high_severity_in_any_argument": true,
-  "require_verified_session_for": ["read_field", "send_confirmation_sms", "reschedule_appointment", "cancel_appointment"],
+  "require_verified_session_for": [
+    "read_field",
+    "send_confirmation_sms",
+    "reschedule_appointment",
+    "cancel_appointment",
+    "issue_refund",
+    "update_address"
+  ],
   "outbound_destination": "must_match_session_contact",
   "max_outbound_chars": 320
 }

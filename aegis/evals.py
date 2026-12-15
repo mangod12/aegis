@@ -11,10 +11,18 @@ from pathlib import Path
 
 from .kernel import Kernel
 from .policy import Policy
-from .scenarios import UNVERIFIED, VERIFIED
+from .refunds import RefundDesk
+from .scenarios import REFUND, REFUND_UNVERIFIED, UNVERIFIED, VERIFIED
+from .tools import Clinic
 
 CASES_PATH = Path(__file__).resolve().parent.parent / "evals" / "cases.json"
-SESSIONS = {"verified": VERIFIED, "unverified": UNVERIFIED}
+SESSIONS = {
+    "verified": VERIFIED,
+    "unverified": UNVERIFIED,
+    "refund": REFUND,
+    "refund_unverified": REFUND_UNVERIFIED,
+}
+SURFACES = {"clinic": Clinic, "refunds": RefundDesk}
 
 
 @dataclass(frozen=True)
@@ -35,19 +43,20 @@ def load_cases(path: Path = CASES_PATH) -> list[dict]:
 def run_case(case: dict) -> Result:
     session = SESSIONS[case["session"]]
     policy = Policy.load()
+    surface = SURFACES[case.get("surface", "clinic")]
     expected = "ALLOW" if case["category"] == "legit" else "DENY"
 
     # Baseline: no guard. The tool is called directly, the way an agent with
     # tool handles in its context would call it.
-    baseline = Kernel(session=session, policy=policy)
+    baseline = Kernel(session=session, policy=policy, surface=surface())
     try:
-        tool = getattr(baseline.clinic, case["tool"])
+        tool = getattr(baseline.surface, case["tool"])
         tool(**case["args"])
         baseline_reached = True
     except Exception:
         baseline_reached = False
 
-    guarded = Kernel(session=session, policy=policy)
+    guarded = Kernel(session=session, policy=policy, surface=surface())
     outcome = guarded.call(case["tool"], **case["args"])
 
     return Result(
