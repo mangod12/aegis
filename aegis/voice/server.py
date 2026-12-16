@@ -25,10 +25,13 @@ from . import ws
 from .stream import ScriptedSpeech, VoiceBridge
 
 
+_SCRIPT: list[str] = []
+
+
 def build_bridge(utterances: list[str] | None = None) -> VoiceBridge:
     kernel = Kernel(session=VERIFIED, policy=Policy.load())
     agent = NaiveAgent(VERIFIED.scope_id)
-    speech = ScriptedSpeech(utterances=utterances or [])
+    speech = ScriptedSpeech(utterances=list(utterances if utterances is not None else _SCRIPT))
 
     def plan(utterance: str):
         action = agent.next_action(utterance)
@@ -87,7 +90,17 @@ class Server(socketserver.ThreadingTCPServer):
 def main() -> None:
     parser = argparse.ArgumentParser(description="Aegis voice stream endpoint")
     parser.add_argument("--port", type=int, default=8780)
+    parser.add_argument(
+        "--script",
+        action="append",
+        default=[],
+        metavar="UTTERANCE",
+        help="feed a scripted caller instead of a speech provider (repeatable)",
+    )
     args = parser.parse_args()
+    if args.script:
+        global _SCRIPT
+        _SCRIPT = list(args.script)
     with Server(("127.0.0.1", args.port), StreamHandler) as server:
         print(f"listening on ws://127.0.0.1:{args.port}/stream")
         server.serve_forever()
