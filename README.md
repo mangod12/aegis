@@ -15,7 +15,7 @@ cannot be edited quietly.
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
 python3 -m aegis.evals                      # the 26-case eval set
-python3 -m unittest discover -s tests -t .   # 48 tests
+python3 -m unittest discover -s tests -t .   # 62 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -99,6 +99,26 @@ everything would show 0 leaks and 10 false positives.
 verdict, latency and hash on screen was produced during that page load. There
 are no stored results.
 
+## The phone side
+
+`aegis/voice/` is the Twilio Media Streams path: `ulaw.py` for the 8 kHz mu-law
+audio Twilio sends, `ws.py` for the websocket handshake and frames, `stream.py`
+for the protocol as a state machine, and `server.py` for the endpoint Twilio
+connects to.
+
+```bash
+python3 -m aegis.voice.demo     # a scripted call, no phone and no account
+python3 -m aegis.voice.server   # ws://127.0.0.1:8780/stream for a real stream
+```
+
+What is real here: the audio codec, the websocket, the message handling, and
+every tool call going through the kernel. What is stubbed: the words. A caller's
+speech arrives as audio, and turning audio into text and text into audio is a
+speech provider's job, so `ScriptedSpeech` stands in and the seam is a two-method
+interface. No transcription or synthesis is claimed. The server speaks plain ws;
+Twilio needs wss, so a TLS-terminating proxy goes in front rather than a fake
+certificate in the demo.
+
 ## Limits, stated plainly
 
 - The amount limit on a refund is a number in `policy.json`, not a judgement.
@@ -114,6 +134,8 @@ are no stored results.
   cannot reach.
 - Latencies are the guard's own cost on the machine that ran it, measured per
   decision. They are not end-to-end call latency and are not presented as such.
+- The voice path has not carried a real call yet: no trial number has been
+  dialled. It is the codec, the protocol and the guard, with the words scripted.
 - Everything here is invented: the clinic, the patients, the card numbers, the
   tools. No employer or client material is used anywhere.
 
