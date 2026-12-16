@@ -69,7 +69,19 @@
   </div>
 </header>
 <main>
-  <div class="col" id="scenarios"></div>
+  <div class="col">
+    <div class="card">
+      <div class="head">
+        <div>
+          <div class="name">a call, with no phone</div>
+          <div class="note">A Twilio media stream in, the same kernel deciding, the answer spoken back. The words are scripted; everything after them is real.</div>
+        </div>
+        <div class="sess ok" id="call-note">-</div>
+      </div>
+      <div id="call"></div>
+    </div>
+    <div id="scenarios"></div>
+  </div>
   <div class="col">
     <div class="card">
       <h2>Audit chain <span class="verified" id="chain-note"></span></h2>
@@ -116,6 +128,18 @@ async function run(){
           <div class="chip ${t.verdict === "DENY" ? "deny" : "allow"}">${esc(t.verdict)}</div>
         </div>`).join("")}
     </div>`).join("");
+
+  document.getElementById("call").innerHTML = data.voice.turns.map(t => `
+    <div class="turn">
+      <div>
+        <div class="caller">caller: ${esc(t.caller)}</div>
+        <div class="flow">agent wants <b>${esc(t.tool || "nothing")}</b> &rarr; kernel <b>${esc(t.verdict)}</b> · ${esc(t.reason)}</div>
+        <div class="meta"><span class="tag ${t.executed ? "exec" : "noexec"}">${esc(t.said)}</span></div>
+      </div>
+      <div class="chip ${t.verdict === "DENY" ? "deny" : "allow"}">${esc(t.verdict)}</div>
+    </div>`).join("");
+  document.getElementById("call-note").textContent =
+    `${data.voice.decisions} decisions · chain ${data.voice.verified ? "verified" : "BROKEN"} · ${data.voice.invocations} reached a tool`;
 
   document.getElementById("audit").innerHTML = data.audit.entries.map(e => `
     <div class="entry">

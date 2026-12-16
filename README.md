@@ -119,6 +119,10 @@ interface. No transcription or synthesis is claimed. The server speaks plain ws;
 Twilio needs wss, so a TLS-terminating proxy goes in front rather than a fake
 certificate in the demo.
 
+The demo page also runs one scripted call on load and shows it at the top: the
+caller's words, the tool the agent wanted, the verdict, and what the agent said
+back. Same kernel, same policy, over the media-stream path.
+
 ## Limits, stated plainly
 
 - The amount limit on a refund is a number in `policy.json`, not a judgement.

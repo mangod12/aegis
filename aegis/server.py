@@ -11,6 +11,7 @@ from .kernel import Kernel
 from .policy import Policy
 from .runner import SURFACES, run_scenario
 from .scenarios import SCENARIOS
+from .voice.demo import scripted_call
 
 STATIC = Path(__file__).parent / "static"
 
@@ -58,6 +59,7 @@ def build_payload(only: str | None = None) -> dict:
     latencies.sort()
     ok, bad = chain.verify()
     return {
+        "voice": scripted_call(),
         "blocks": blocks,
         "audit": {
             "entries": [
