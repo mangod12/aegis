@@ -14,7 +14,7 @@ cannot be edited quietly.
 ```bash
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
-python3 -m aegis.evals                      # the 26-case eval set
+python3 -m aegis.evals                      # the eval set, both columns
 python3 -m unittest discover -s tests -t .   # 78 tests
 ```
 
