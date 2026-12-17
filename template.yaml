@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Aegis - a guard that decides an agent's tool call and keeps an append-only decision chain.
+
+Resources:
+  Decisions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: seq
+          AttributeType: N
+      KeySchema:
+        - AttributeName: seq
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  GuardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: aegis.aws.handler.lambda_handler
+      CodeUri: .
+      MemorySize: 256
+      Timeout: 5
+      Environment:
+        Variables:
+          AEGIS_TABLE: !Ref Decisions
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Decisions
+      Events:
+        Decide:
+          Type: Api
+          Properties:
+            Path: /decide
+            Method: post
+
+Outputs:
+  DecideUrl:
+    Description: POST a tool call here; ALLOW means the caller may run the tool.
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/decide"
+  TableName:
+    Value: !Ref Decisions

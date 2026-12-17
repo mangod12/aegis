@@ -15,7 +15,7 @@ cannot be edited quietly.
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
 python3 -m aegis.evals                      # the 26-case eval set
-python3 -m unittest discover -s tests -t .   # 62 tests
+python3 -m unittest discover -s tests -t .   # 78 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -122,6 +122,25 @@ certificate in the demo.
 The demo page also runs one scripted call on load and shows it at the top: the
 caller's words, the tool the agent wanted, the verdict, and what the agent said
 back. Same kernel, same policy, over the media-stream path.
+
+## On AWS
+
+`template.yaml` is a SAM template for the shape this is meant to take: the guard
+as a Lambda behind an API Gateway route, and the decision chain in a DynamoDB
+table where each item carries the previous item's hash. The write uses
+`attribute_not_exists(seq)` so a second writer cannot replace history, and the
+function never runs the tool - it returns ALLOW or DENY and the caller decides
+whether to proceed. That separation is the point: the thing that decides is not
+the thing that can act.
+
+```bash
+python3 -m unittest tests.test_aws -v   # the whole AWS path, against a fake table
+```
+
+`aegis/aws/store.py` gives the same interface twice: `MemoryStore` for local runs
+and `DynamoStore` for the table. Nothing here has been deployed to an AWS
+account; the template and the code are what is tested, and the tests run against
+a fake Dynamo client rather than a real one.
 
 ## Limits, stated plainly
 
