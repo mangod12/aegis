@@ -1,5 +1,7 @@
 # Aegis
 
+Winter Hacks 2026 submission. The writeup is in [`docs/WRITEUP.md`](docs/WRITEUP.md).
+
 Guardrails for voice agents, applied at the tool call rather than at the prompt.
 
 A voice agent that books and confirms things holds tools. Prompt filters guard
