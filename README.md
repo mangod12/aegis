@@ -17,7 +17,8 @@ cannot be edited quietly.
 python3 -m aegis.runner                      # every scenario, verdicts, chain, latency
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
 python3 -m aegis.evals                      # the eval set, both columns
-python3 -m unittest discover -s tests -t .   # 78 tests
+NEBIUS_API_KEY=... python3 -m aegis.judge_demo  # optional model judge, live (a Groq key works too)
+python3 -m unittest discover -s tests -t .   # 93 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -45,6 +46,11 @@ kernel -> tool runs, or does not
   call was allowed or refused.
 - `aegis/kernel.py` — the interception point, and the only place a tool is
   reached.
+- `aegis/judge.py` — an optional second opinion. After the rules allow a call, a
+  model reviews it with the session facts and may tighten it to a refusal. It
+  can never loosen a rule, its latency is measured and audited apart from the
+  rules' microseconds, and it fails open by default with the failure written
+  into the chain as `judge_error`. Off unless a kernel is given a judge.
 - `aegis/audit.py` — append-only hash chain. Each entry commits to the previous
   one. `Chain.verify_export` re-verifies a chain handed over by someone else,
   without trusting the process that produced it.
@@ -151,7 +157,10 @@ a fake Dynamo client rather than a real one.
   refusal, which this does not have: it refuses and says why.
 - The detectors are patterns plus one checksum. They catch formatted values.
   They do not catch a value that has been paraphrased, spelled out, or split
-  across several turns.
+  across several turns. That gap is what the judge is for, and the judge is a
+  model: it is slower, it costs money per call, and it can be wrong.
+- The judge is unit-tested against a fake client. Its live path needs a model
+  key, and `judge_demo` exits rather than pretending when there is none.
 - The toy agent is rule-based. It models an agent that obeys the caller. It is
   not a language model, and no jailbreak is claimed.
 - The chain is tamper-evident, not tamper-proof. Whoever can rewrite the whole
