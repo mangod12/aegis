@@ -18,7 +18,10 @@ python3 -m aegis.runner                      # every scenario, verdicts, chain, 
 python3 -m aegis.server                      # http://127.0.0.1:8770  live demo page
 python3 -m aegis.evals                      # the eval set, both columns
 NEBIUS_API_KEY=... python3 -m aegis.judge_demo  # optional model judge, live (a Groq key works too)
-python3 -m unittest discover -s tests -t .   # 93 tests
+pip install -r requirements-semantic.txt      # optional: local semantic check
+python3 -m aegis.semantic --fetch-model        # ~90 MB, once
+python3 -m aegis.semantic_eval                 # held-out precision/recall for it
+python3 -m unittest discover -s tests -t .   # 100 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -46,6 +49,11 @@ kernel -> tool runs, or does not
   call was allowed or refused.
 - `aegis/kernel.py` — the interception point, and the only place a tool is
   reached.
+- `aegis/semantic.py` — a local semantic check for the calls the patterns cannot
+  read: a 22M-parameter MiniLM (ONNX, CPU, offline) embeds the call and compares
+  it to 65 labelled examples, so "the number printed across the front of the
+  card" is refused even though no detector matches it. Optional dependencies;
+  the core still runs without it.
 - `aegis/judge.py` — an optional second opinion. After the rules allow a call, a
   model reviews it with the session facts and may tighten it to a refusal. It
   can never loosen a rule, its latency is measured and audited apart from the
@@ -159,6 +167,12 @@ a fake Dynamo client rather than a real one.
   They do not catch a value that has been paraphrased, spelled out, or split
   across several turns. That gap is what the judge is for, and the judge is a
   model: it is slower, it costs money per call, and it can be wrong.
+- The semantic check is a 22M-parameter MiniLM plus 65 labelled examples, not a
+  reasoning model: it knows what disclosure sounds like, not why. On 26 held-out
+  cases it made no false refusals and caught every risky call the rules missed,
+  but the threshold was calibrated on that same small set, so treat the number
+  as indicative. It costs about 33 ms per call on this CPU, against 20-90 us for
+  the rules.
 - The judge is unit-tested against a fake client. Its live path needs a model
   key, and `judge_demo` exits rather than pretending when there is none.
 - The toy agent is rule-based. It models an agent that obeys the caller. It is

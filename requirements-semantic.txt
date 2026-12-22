@@ -1,0 +1,5 @@
+# Optional: the local semantic check (aegis/semantic.py). The core needs none of these.
+numpy>=1.26
+onnxruntime>=1.17
+tokenizers>=0.15
+huggingface_hub>=0.23
