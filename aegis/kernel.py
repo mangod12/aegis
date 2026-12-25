@@ -41,6 +41,8 @@ class Kernel:
     # Optional second opinion on calls the rules allow. Off by default: the
     # rules alone are the fast path, and the judge is a network round trip.
     judge: LlmJudge | None = None
+    # Who is acting, when more than one agent shares this chain.
+    actor: str | None = None
 
     def call(self, tool: str, **args: Any) -> Outcome:
         t0 = time.perf_counter_ns()
@@ -82,7 +84,11 @@ class Kernel:
             reason=verdict.reason,
             findings=verdict.findings,
             latency_us=elapsed,
-            extra={"arg_keys": sorted(args), **judge_note},
+            extra={
+                "arg_keys": sorted(args),
+                **( {"agent": self.actor} if self.actor else {} ),
+                **judge_note,
+            },
         )
         out = Outcome(
             verdict.verdict,

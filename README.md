@@ -21,7 +21,8 @@ NEBIUS_API_KEY=... python3 -m aegis.judge_demo  # optional model judge, live (a 
 pip install -r requirements-semantic.txt      # optional: local semantic check
 python3 -m aegis.semantic --fetch-model        # ~90 MB, once
 python3 -m aegis.semantic_eval                 # held-out precision/recall for it
-python3 -m unittest discover -s tests -t .   # 100 tests
+python3 -m aegis.fleet_demo                    # two agents, a scoped handoff, one trace
+python3 -m unittest discover -s tests -t .   # 110 tests
 ```
 
 Standard library only, Python 3.10+. No dependencies, no API keys, no network.
@@ -62,6 +63,10 @@ kernel -> tool runs, or does not
 - `aegis/audit.py` — append-only hash chain. Each entry commits to the previous
   one. `Chain.verify_export` re-verifies a chain handed over by someone else,
   without trusting the process that produced it.
+- `aegis/orchestration.py` — several agents, one guard. Each agent has its own
+  session; a handoff records, in the same chain, which single record the
+  receiving agent may now name, and why. Scope is not capability: a handed-over
+  record does not give the receiving agent tools it did not have.
 - `aegis/refunds.py` — a second tool surface: a shop's refund desk, reached by
   email instead of a phone call. It shares the kernel, the policy file and the
   audit chain with the clinic and nothing else, which is the point: the guard is
@@ -167,6 +172,10 @@ a fake Dynamo client rather than a real one.
   They do not catch a value that has been paraphrased, spelled out, or split
   across several turns. That gap is what the judge is for, and the judge is a
   model: it is slower, it costs money per call, and it can be wrong.
+- The fleet keeps handoffs in one direction and one record at a time, with no
+  revocation and no expiry yet: a handoff stands until the process ends. A real
+  deployment needs both, and a rule for what happens when two agents hold the
+  same record.
 - The semantic check is a 22M-parameter MiniLM plus 65 labelled examples, not a
   reasoning model: it knows what disclosure sounds like, not why. On 26 held-out
   cases it made no false refusals and caught every risky call the rules missed,
